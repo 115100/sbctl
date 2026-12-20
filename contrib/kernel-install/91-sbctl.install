@@ -7,30 +7,34 @@ ENTRY_DIR_ABS="$3"
 # shellcheck disable=SC2034  # Unused variables left for readability
 KERNEL_IMAGE="$4"
 
-if [ "$KERNEL_INSTALL_LAYOUT" = "uki" ]; then
-	UKI_DIR="$KERNEL_INSTALL_BOOT_ROOT/EFI/Linux"
-	TRIES_FILE="${KERNEL_INSTALL_CONF_ROOT:-/etc/kernel}/tries"
+case "$KERNEL_INSTALL_LAYOUT" in
+	uki)
+		UKI_DIR="$KERNEL_INSTALL_BOOT_ROOT/EFI/Linux"
+		TRIES_FILE="${KERNEL_INSTALL_CONF_ROOT:-/etc/kernel}/tries"
 
-	if [ -f "$TRIES_FILE" ]; then
-		read -r TRIES <"$TRIES_FILE"
-		if ! echo "$TRIES" | grep -q '^[0-9][0-9]*$'; then
-			echo "$TRIES_FILE does not contain an integer." >&2
-			exit 1
+		if [ -f "$TRIES_FILE" ]; then
+			read -r TRIES <"$TRIES_FILE"
+			if ! echo "$TRIES" | grep -q '^[0-9][0-9]*$'; then
+				echo "$TRIES_FILE does not contain an integer." >&2
+				exit 1
+			fi
+			IMAGE_FILE="$UKI_DIR/$KERNEL_INSTALL_ENTRY_TOKEN-$KERNEL_VERSION+$TRIES.efi"
+		else
+			IMAGE_FILE="$UKI_DIR/$KERNEL_INSTALL_ENTRY_TOKEN-$KERNEL_VERSION.efi"
 		fi
-		IMAGE_FILE="$UKI_DIR/$KERNEL_INSTALL_ENTRY_TOKEN-$KERNEL_VERSION+$TRIES.efi"
-	else
-		IMAGE_FILE="$UKI_DIR/$KERNEL_INSTALL_ENTRY_TOKEN-$KERNEL_VERSION.efi"
-	fi
-# layout=grub is a Gentoo convention (not upstream systemd). Gentoo's
-# 90-compat.install copies the kernel to /boot/kernel-<version>, so we
-# must sign the installed copy, not the source $KERNEL_IMAGE (which may
-# point to the build tree, e.g. /usr/src/linux-.../arch/x86/boot/bzImage).
-# See: https://github.com/Foxboron/sbctl/issues/491
-elif [ "$KERNEL_INSTALL_LAYOUT" = "grub" ]; then
-	IMAGE_FILE="/boot/kernel-${KERNEL_VERSION}"
-else
-	IMAGE_FILE="$ENTRY_DIR_ABS/linux"
-fi
+		;;
+	compat|grub)
+		# layout=compat/grub are Gentoo conventions (not upstream systemd).
+		# Gentoo's 90-compat.install copies the kernel to /boot/kernel-<version>,
+		# so we must sign the installed copy, not the source $KERNEL_IMAGE
+		# (which may point to the build tree, e.g. /usr/src/linux-.../arch/x86/boot/bzImage).
+		# See: https://github.com/Foxboron/sbctl/issues/491
+		IMAGE_FILE="/boot/kernel-${KERNEL_VERSION}"
+		;;
+	*)
+		IMAGE_FILE="$ENTRY_DIR_ABS/linux"
+		;;
+esac
 
 case "$COMMAND" in
 add)
